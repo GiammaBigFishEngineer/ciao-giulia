@@ -1,5 +1,6 @@
 import { estraiLibro, PdfNonLeggibile, testoDaLeggere } from "./estrai.js";
 import { disponibile, elencoVoci, parla, quandoCambianoLeVoci, sembraFerma, zitta } from "./voce.js";
+import * as neurale from "./neurale.js";
 import { cancella, duraturo, metti, prendi, ricorda, tuttiILibri } from "./archivio.js";
 
 const $ = (id) => document.getElementById(id);
@@ -180,11 +181,25 @@ addEventListener("drop", (e) => {
 
 const secondiTra = (da, a) => lunghezza(libro, da, a) / CARATTERI_AL_SECONDO;
 
+// Se la voce naturale ha fatto chiudere la pagina due volte, il dispositivo non la regge.
+const troppoPesante = () => Number(ricorda.leggi("naturale-tentativi")) >= 2;
+
 function riempiVoci() {
   voci = elencoVoci();
   if (!libro) return;
   const scelta = $("voce"), prima = scelta.value;
   scelta.replaceChildren();
+  const naturali = neurale.possibile && neurale.sa(libro.lingua);
+  if (naturali) {
+    const gruppo = crea("optgroup");
+    gruppo.label = "Voci naturali";
+    for (const v of neurale.VOCI) {
+      const o = crea("option", v.nome);
+      o.value = v.id;
+      gruppo.append(o);
+    }
+    scelta.append(gruppo);
+  }
   const lingue = [libro.lingua, ...Object.keys(LINGUE).filter((l) => l !== libro.lingua)];
   for (const l of lingue) {
     const gruppo = crea("optgroup");
@@ -199,13 +214,14 @@ function riempiVoci() {
   if (!voci.some((v) => v.lingua === libro.lingua)) {
     const o = crea("option", `${LINGUE[libro.lingua]}, automatica`);
     o.value = "";
-    scelta.prepend(o);
-    scelta.value = "";
+    scelta.append(o);
   }
   const preferita = ricorda.leggi(`voce-${libro.lingua}`);
   const scelte = [preferita, suona ? prima : null];
-  const valida = scelte.find((id) => id && voci.some((v) => v.id === id));
+  const valida = scelte.find((id) => id && [...scelta.options].some((o) => o.value === id));
   if (valida) scelta.value = valida;
+  else if (naturali && !troppoPesante()) scelta.value = neurale.VOCI[0].id;
+  else scelta.value = (voci.find((v) => v.lingua === libro.lingua) || { id: "" }).id;
 }
 quandoCambianoLeVoci(() => { if (elencoVoci().length !== voci.length) riempiVoci(); });
 
@@ -326,7 +342,102 @@ function inizioFrase(testo, fino) {
   return inizio;
 }
 
+const naturale = () => neurale.eNaturale($("voce").value);
+const daDire = (n) => testoDaLeggere(libro.brani[n].testo, libro.lingua);
+
+function leggiNaturale() {
+  const mio = libro, n = brano;
+  suona = true;
+  document.body.classList.add("suona");
+  $("play").setAttribute("aria-label", "Pausa");
+  attesa(true);
+  ricorda.scrivi("naturale-tentativi", (Number(ricorda.leggi("naturale-tentativi")) || 0) + 1);
+  neurale.parla(daDire(n), {
+    punto: lettera, voce: $("voce").value, lingua: libro.lingua, velocita: Number($("velocita").value),
+    parte: () => {
+      ricorda.scrivi("naturale-tentativi", 0);
+      attesa(false);
+      const prossimi = [];
+      for (let i = n + 1; i <= n + 4 && i < mio.brani.length; i++) prossimi.push(daDire(i));
+      neurale.anticipa(prossimi, $("voce").value, mio.lingua);
+      raccontaAlSistema();
+    },
+    avanza: (dove) => { lettera = dove; },
+    fine: branoFinito,
+    errore: (tipo) => {
+      pausa();
+      if (tipo === "not-allowed") avvisa("Il browser aspetta un tuo tocco: premi di nuovo il cuore.");
+      else avvisa("La voce naturale si è inceppata. Premi di nuovo il cuore, oppure scegli una voce del dispositivo.");
+    },
+  });
+}
+
+// Titolo e tasti sulla schermata di blocco.
+function raccontaAlSistema() {
+  if (!("mediaSession" in navigator) || !libro) return;
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: libro.capitoli[capitolo].titolo, artist: libro.autore, album: libro.titolo,
+    artwork: [{ src: "icona-512.png", sizes: "512x512", type: "image/png" }],
+  });
+}
+if ("mediaSession" in navigator) {
+  const tasti = { play: "play", pause: "play", previoustrack: "prima", nexttrack: "dopo" };
+  for (const [azione, tasto] of Object.entries(tasti)) {
+    navigator.mediaSession.setActionHandler(azione, () => {
+      if (libro && (tasto !== "play" || suona === (azione === "pause"))) $(tasto).click();
+    });
+  }
+}
+
+// La prima volta la voce naturale va scaricata.
+let voceScaricata = false;
+neurale.scaricata().then((si) => { voceScaricata = si; });
+
+function proponiVoce() {
+  $("proposta-peso").textContent = `Le voci naturali pesano ${neurale.MEGA} MB: si scaricano una volta sola, meglio con il Wi-Fi. ` +
+    "Poi funzionano anche senza internet, e il testo dei tuoi libri resta qui.";
+  const riserva = voci.find((v) => v.lingua === libro.lingua);
+  $("usa-dispositivo").hidden = !riserva;
+  if (riserva) $("usa-dispositivo").textContent = `Per ora usa ${riserva.nome}`;
+  $("proposta").showModal();
+}
+$("usa-dispositivo").onclick = () => {
+  $("proposta").close();
+  $("voce").value = voci.find((v) => v.lingua === libro.lingua).id;
+  leggi();
+};
+$("scarica-voce").onclick = async () => {
+  $("scarica-voce").disabled = true;
+  $("barra").hidden = false;
+  try {
+    await neurale.scarica((quanto) => {
+      $("barra").value = quanto;
+      $("scarica-voce").textContent = `Scarico: ${Math.floor(quanto * 100)}%`;
+    });
+    voceScaricata = true;
+    if ($("proposta").open) $("proposta").close();
+    if (libro && !suona) {
+      $("voce").value = neurale.eNaturale(ricorda.leggi(`voce-${libro.lingua}`)) ? ricorda.leggi(`voce-${libro.lingua}`) : neurale.VOCI[0].id;
+    }
+    avvisa("Le voci naturali sono pronte. Tocca il cuore per ascoltare.");
+  } catch (e) {
+    console.error(e);
+    if ($("proposta").open) $("proposta").close();
+    avvisa("Lo scaricamento si è interrotto. Controlla la connessione e lo spazio libero, poi riprova: riparte da dov'era.");
+  }
+  $("barra").hidden = true;
+  $("scarica-voce").disabled = false;
+  $("scarica-voce").textContent = "Scarica le voci";
+};
+
 function leggi() {
+  zitta();
+  if (naturale()) {
+    if (voceScaricata) { tieniAcceso(false); return leggiNaturale(); }
+    if (suona) pausa();
+    return proponiVoce();
+  }
+  neurale.zitta();
   if (!disponibile) return avvisa("Questo browser non sa leggere ad alta voce. Su iPad apri la pagina con Safari.");
   suona = true;
   document.body.classList.add("suona");
@@ -352,6 +463,7 @@ function leggi() {
 function pausa() {
   suona = false;
   zitta();
+  neurale.zitta();
   tieniAcceso(false);
   document.body.classList.remove("suona");
   $("play").setAttribute("aria-label", "Ascolta");
@@ -402,7 +514,8 @@ $("velocita").value = ricorda.leggi("velocita") || "1";
 if (!$("velocita").value) $("velocita").value = "1";
 $("velocita").onchange = (e) => {
   ricorda.scrivi("velocita", e.target.value);
-  if (suona) leggi();
+  if (suona && naturale()) { neurale.cambiaVelocita(Number(e.target.value)); aggiornaStato(); }
+  else if (suona) leggi();
   else aggiornaStato();
 };
 $("timer").onchange = (e) => {
@@ -414,10 +527,14 @@ $("timer").onchange = (e) => {
 // Con lo schermo bloccato l'iPad può zittire la voce: al ritorno si riprende.
 document.addEventListener("visibilitychange", () => {
   if (document.hidden || !suona) return;
+  if (naturale()) {
+    if (neurale.ferma()) leggi();
+    return;
+  }
   tieniAcceso(true);
   setTimeout(() => { if (suona && !document.hidden && sembraFerma()) leggi(); }, 600);
 });
-addEventListener("pagehide", () => { if (disponibile) zitta(); });
+addEventListener("pagehide", () => { zitta(); neurale.zitta(); });
 addEventListener("pageshow", (e) => { if (e.persisted && libro) pausa(); });
 
 $("togli").onclick = () => {
@@ -439,7 +556,7 @@ $("conferma-togli").onclick = async () => {
 };
 
 addEventListener("keydown", (e) => {
-  if (!libro || $("domanda").open || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("select, input")) return;
+  if (!libro || $("domanda").open || $("proposta").open || e.metaKey || e.ctrlKey || e.altKey || e.target.closest("select, input")) return;
   if (e.key === " " && !e.target.closest("button, a")) { e.preventDefault(); $("play").click(); }
   if (e.key === "ArrowLeft") $("prima").click();
   if (e.key === "ArrowRight") $("dopo").click();
@@ -470,4 +587,11 @@ addEventListener("hashchange", vai);
 vai();
 
 // Funziona anche senza internet, quando la pagina è aperta dal suo sito.
-if (window.top === window) navigator.serviceWorker?.register("sw.js").catch(() => {});
+if (window.top === window && navigator.serviceWorker) {
+  navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(() => {
+    // Alla prima visita serve una ricarica perché la voce naturale possa usare più processori.
+    if (window.crossOriginIsolated || libro || document.querySelector(".in-arrivo") || sessionStorage.getItem("ricaricata")) return;
+    sessionStorage.setItem("ricaricata", "1");
+    location.reload();
+  }).catch(() => {});
+}

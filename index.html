@@ -26,7 +26,7 @@
     <button class="posto" id="aggiungi"><span class="piu" aria-hidden="true">+</span><span>Aggiungi un PDF</span></button>
   </div>
   <p class="didascalia" id="didascalia" aria-live="polite"></p>
-  <p class="nota">I tuoi libri restano su questo dispositivo: nessuno li riceve. Mentre ascolti tieni aperta questa pagina: se blocchi lo schermo la voce può fermarsi, e riprende quando torni.</p>
+  <p class="nota">I tuoi libri restano su questo dispositivo: nessuno li riceve. Se blocchi lo schermo e la voce si ferma, riprende quando torni qui.</p>
   <input type="file" id="file" accept="application/pdf,.pdf" multiple hidden>
 </main>
 
@@ -67,7 +67,13 @@
 <dialog id="domanda" aria-labelledby="domanda-titolo">
   <h2 id="domanda-titolo"></h2>
   <p>Si cancella anche il segnalibro. Il PDF originale resta dov'è.</p>
-  <div><button id="annulla">Annulla</button><button id="conferma-togli">Togli dallo scaffale</button></div>
+  <div><button id="annulla">Annulla</button><button id="conferma-togli" class="importante">Togli dallo scaffale</button></div>
+</dialog>
+<dialog id="proposta" aria-labelledby="proposta-titolo">
+  <h2 id="proposta-titolo">Vuoi una voce più bella?</h2>
+  <p id="proposta-peso"></p>
+  <progress id="barra" max="1" value="0" aria-label="Scaricamento della voce" hidden></progress>
+  <div><button id="usa-dispositivo"></button><button id="scarica-voce" class="importante">Scarica le voci</button></div>
 </dialog>
 <div id="avviso" role="alert" hidden><p></p><button id="chiudi-avviso">Chiudi</button></div>
 <div id="rilascia" hidden><p>Lascia qui il PDF</p></div>
