@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Ciao Giulia</title>
+<meta name="claude:search" content="Lettore di audiolibri in italiano: si aggiunge un PDF e la pagina lo legge ad alta voce con le voci del dispositivo, saltando numeri di pagina, note e intestazioni. Uno scaffale rosa con cuoricini tiene i libri, divisi in capitoli, con segnalibro, velocità e spegnimento automatico. Simile a un text to speech o PDF reader per iPad.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-title" content="Audiolibro">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffe1eb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#35091f" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icona.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icona-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+
+<main id="casa">
+  <header class="saluto">
+    <h1>C<span>i</span>ao G<span>i</span>ul<span>i</span>a</h1>
+    <p id="sottotitolo">Dammi un PDF e te lo leggo ad alta voce, saltando numeri di pagina, note e intestazioni.</p>
+    <button id="riprendi" class="pieno" hidden></button>
+  </header>
+  <div class="scaffale" id="scaffale">
+    <button class="posto" id="aggiungi"><span class="piu" aria-hidden="true">+</span><span>Aggiungi un PDF</span></button>
+  </div>
+  <p class="didascalia" id="didascalia" aria-live="polite"></p>
+  <p class="nota">I tuoi libri restano su questo dispositivo: nessuno li riceve. Mentre ascolti tieni aperta questa pagina: se blocchi lo schermo la voce può fermarsi, e riprende quando torni.</p>
+  <input type="file" id="file" accept="application/pdf,.pdf" multiple hidden>
+</main>
+
+<div id="lettura" hidden>
+  <header class="testata">
+    <a href="#scaffale-libri" class="indietro"><span aria-hidden="true">←</span> Scaffale</a>
+    <button id="apri-capitoli" aria-expanded="false" aria-controls="capitoli">Capitoli</button>
+    <button id="togli">Togli dallo scaffale</button>
+  </header>
+  <div class="tavolo">
+    <nav id="capitoli" aria-label="Capitoli"><h2 id="titolo-libro"></h2><p id="autore-libro"></p><ol id="lista-capitoli"></ol></nav>
+    <article id="pagina" aria-label="Testo del capitolo"></article>
+  </div>
+  <section class="comandi" aria-label="Comandi di ascolto">
+    <div class="tasti">
+      <button id="prima" aria-label="Brano precedente"><svg viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"/></svg></button>
+      <button id="play" aria-label="Ascolta"><span class="cuoricini" aria-hidden="true"><i></i><i></i><i></i></span><svg viewBox="0 0 24 24"><path class="i-play" d="M7 4v16l13-8z"/><path class="i-pausa" d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg></button>
+      <button id="dopo" aria-label="Brano successivo"><svg viewBox="0 0 24 24"><path d="M15.5 5H18v14h-2.5zM4 5v14l10.5-7z"/></svg></button>
+    </div>
+    <div class="avanzamento">
+      <p id="stato" aria-live="off"></p>
+      <input type="range" id="cursore" min="0" value="0" aria-label="Posizione nel capitolo">
+    </div>
+    <div class="scelte">
+      <label>Voce<select id="voce"></select></label>
+      <label>Velocità<select id="velocita">
+        <option value="0.8">0,8×</option><option value="0.9">0,9×</option><option value="1" selected>1×</option>
+        <option value="1.15">1,15×</option><option value="1.3">1,3×</option><option value="1.5">1,5×</option>
+      </select></label>
+      <label>Spegni<select id="timer">
+        <option value="">Mai</option><option value="capitolo">A fine capitolo</option>
+        <option value="15">Tra 15 min</option><option value="30">Tra 30 min</option><option value="60">Tra 1 ora</option>
+      </select></label>
+    </div>
+  </section>
+</div>
+
+<dialog id="domanda" aria-labelledby="domanda-titolo">
+  <h2 id="domanda-titolo"></h2>
+  <p>Si cancella anche il segnalibro. Il PDF originale resta dov'è.</p>
+  <div><button id="annulla">Annulla</button><button id="conferma-togli">Togli dallo scaffale</button></div>
+</dialog>
+<div id="avviso" role="alert" hidden><p></p><button id="chiudi-avviso">Chiudi</button></div>
+<div id="rilascia" hidden><p>Lascia qui il PDF</p></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
