@@ -22,7 +22,8 @@ const FILE = {
 const RETI = ["vector_estimator", "text_encoder", "vocoder", "duration_predictor"];   // prima la più grande
 const PESO = Object.values(FILE).reduce((s, [, n]) => s + n, 0);
 export const MEGA = Math.round(PESO / 1e6);
-const DISPENSA = "voce-supertonic3-1";
+const DISPENSA = "voce-supertonic3-2";
+const BLOCCO = 8 * 1024 * 1024;  // i file grandi si salvano a blocchi, per non riempire la memoria
 const LINGUE = ["it", "en", "fr", "es", "de"];
 
 export const VOCI = [["F5", "Giada"], ["F1", "Sofia"], ["F2", "Chiara"], ["F3", "Elena"], ["F4", "Bianca"]]
@@ -38,7 +39,7 @@ export async function scaricata() {
   try {
     const dispensa = await caches.open(DISPENSA);
     const presenti = new Set((await dispensa.keys()).map((r) => r.url));
-    return Object.values(FILE).every(([url]) => presenti.has(url));
+    return Object.values(FILE).every(([url]) => presenti.has(`${url}?completo`));
   } catch { return false; }
 }
 
@@ -47,22 +48,33 @@ export function scarica(avanza) {
   scaricamento ||= (async () => {
     const dispensa = await caches.open(DISPENSA);
     navigator.storage?.persist?.().catch(() => {});
+    caches.delete("voce-supertonic3-1").catch(() => {});
     let presi = 0;
     for (const [url, peso] of Object.values(FILE)) {
-      if (await dispensa.match(url)) { presi += peso; avanza(presi / PESO); continue; }
+      if (await dispensa.match(`${url}?completo`)) { presi += peso; avanza(presi / PESO); continue; }
       const r = await fetch(url);
       if (!r.ok) throw new Error(`Risposta ${r.status}`);
-      const pezzi = [];
-      let letti = 0;
+      let blocco = new Uint8Array(Math.min(BLOCCO, peso)), pieno = 0, letti = 0, quanti = 0;
+      const salva = async () => {
+        if (pieno) await dispensa.put(`${url}?blocco=${quanti++}`, new Response(blocco.slice(0, pieno)));
+        pieno = 0;
+      };
       for (const lettore = r.body.getReader(); ;) {
         const { done, value } = await lettore.read();
         if (done) break;
-        pezzi.push(value);
+        for (let da = 0; da < value.length;) {
+          const n = Math.min(value.length - da, blocco.length - pieno);
+          blocco.set(value.subarray(da, da + n), pieno);
+          da += n;
+          pieno += n;
+          if (pieno === blocco.length) await salva();
+        }
         letti += value.length;
         avanza((presi + letti) / PESO);
       }
       if (letti !== peso) throw new Error("File incompleto");
-      await dispensa.put(url, new Response(new Blob(pezzi)));
+      await salva();
+      await dispensa.put(`${url}?completo`, new Response(String(quanti)));
       presi += peso;
     }
   })().finally(() => { scaricamento = null; });
@@ -92,13 +104,24 @@ function prepara() {
       attese.clear();
     };
     const dispensa = await caches.open(DISPENSA);
-    const prendi = async (nome) => (await dispensa.match(FILE[nome][0]));
+    const prendi = async (nome) => {
+      const [url, peso] = FILE[nome];
+      const tutto = new Uint8Array(peso);
+      const quanti = Number(await (await dispensa.match(`${url}?completo`)).text());
+      for (let i = 0, dove = 0; i < quanti; i++) {
+        const b = new Uint8Array(await (await dispensa.match(`${url}?blocco=${i}`)).arrayBuffer());
+        tutto.set(b, dove);
+        dove += b.length;
+      }
+      return tutto.buffer;
+    };
+    const tabella = async (nome) => JSON.parse(new TextDecoder().decode(await prendi(nome)));
     for (const nome of RETI) {
-      const dati = await (await prendi(nome)).arrayBuffer();
+      const dati = await prendi(nome);
       await chiedi({ tipo: "prepara", nome, dati }, [dati]);
     }
-    await chiedi({ tipo: "tabelle", indice: await (await prendi("indice")).json(), misure: await (await prendi("misure")).json() });
-    for (const { stile } of VOCI) await chiedi({ tipo: "stile", voce: stile, dati: await (await prendi(stile)).json() });
+    await chiedi({ tipo: "tabelle", indice: await tabella("indice"), misure: await tabella("misure") });
+    for (const { stile } of VOCI) await chiedi({ tipo: "stile", voce: stile, dati: await tabella(stile) });
   })().catch((e) => { smonta(); throw e; });
   return pronta;
 }
