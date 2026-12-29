@@ -161,6 +161,7 @@ const provaCaricare = (files) => carica(files).catch((e) => {
 });
 
 $("aggiungi").onclick = () => $("file").click();
+$("aggiungi").disabled = false;      // da qui in poi la pagina risponde ai tocchi
 $("file").onchange = (e) => {
   const scelti = [...e.target.files];      // prima di svuotare il campo
   e.target.value = "";
@@ -390,6 +391,7 @@ if ("mediaSession" in navigator) {
 }
 
 // La prima volta la voce naturale va scaricata.
+const VOCI_PRONTE = "Le voci naturali sono pronte. Tocca il cuore per ascoltare.";
 let voceScaricata = false;
 neurale.scaricata().then((si) => { voceScaricata = si; });
 
@@ -419,7 +421,13 @@ $("scarica-voce").onclick = async () => {
     if (libro && !suona) {
       $("voce").value = neurale.eNaturale(ricorda.leggi(`voce-${libro.lingua}`)) ? ricorda.leggi(`voce-${libro.lingua}`) : neurale.VOCI[0].id;
     }
-    avvisa("Le voci naturali sono pronte. Tocca il cuore per ascoltare.");
+    // Con la ricarica la voce può usare più processori: è il momento giusto, il segnalibro è salvo.
+    if (navigator.serviceWorker?.controller && !window.crossOriginIsolated && !suona) {
+      sessionStorage.setItem("voci-pronte", "1");
+      location.reload();
+      return;
+    }
+    avvisa(VOCI_PRONTE);
   } catch (e) {
     console.error(e);
     if ($("proposta").open) $("proposta").close();
@@ -587,10 +595,16 @@ addEventListener("hashchange", vai);
 vai();
 
 // Funziona anche senza internet, quando la pagina è aperta dal suo sito.
+let toccata = false;
+for (const gesto of ["pointerdown", "keydown", "dragover"]) addEventListener(gesto, () => { toccata = true; }, { once: true });
+try {
+  if (sessionStorage.getItem("voci-pronte")) { sessionStorage.removeItem("voci-pronte"); avvisa(VOCI_PRONTE); }
+} catch { /* niente memoria di sessione: pazienza */ }
 if (window.top === window && navigator.serviceWorker) {
   navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(() => {
-    // Alla prima visita serve una ricarica perché la voce naturale possa usare più processori.
-    if (window.crossOriginIsolated || libro || document.querySelector(".in-arrivo") || sessionStorage.getItem("ricaricata")) return;
+    // Alla prima visita serve una ricarica perché la voce naturale possa usare più processori,
+    // ma solo se nessuno ha ancora toccato la pagina.
+    if (window.crossOriginIsolated || toccata || libro || document.querySelector(".in-arrivo") || sessionStorage.getItem("ricaricata")) return;
     sessionStorage.setItem("ricaricata", "1");
     location.reload();
   }).catch(() => {});
