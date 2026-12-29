@@ -19,7 +19,7 @@ const FILE = {
   F4: [`${STILI}voice_styles/F4.json`, 291808],
   F5: [`${STILI}voice_styles/F5.json`, 291479],
 };
-const RETI = ["duration_predictor", "text_encoder", "vector_estimator", "vocoder"];
+const RETI = ["vector_estimator", "text_encoder", "vocoder", "duration_predictor"];   // prima la più grande
 const PESO = Object.values(FILE).reduce((s, [, n]) => s + n, 0);
 export const MEGA = Math.round(PESO / 1e6);
 const DISPENSA = "voce-supertonic3-1";
@@ -93,10 +93,11 @@ function prepara() {
     };
     const dispensa = await caches.open(DISPENSA);
     const prendi = async (nome) => (await dispensa.match(FILE[nome][0]));
-    const modelli = {};
-    for (const nome of RETI) modelli[nome] = await (await prendi(nome)).arrayBuffer();
-    await chiedi({ tipo: "prepara", modelli, indice: await (await prendi("indice")).json(),
-      misure: await (await prendi("misure")).json() }, Object.values(modelli));
+    for (const nome of RETI) {
+      const dati = await (await prendi(nome)).arrayBuffer();
+      await chiedi({ tipo: "prepara", nome, dati }, [dati]);
+    }
+    await chiedi({ tipo: "tabelle", indice: await (await prendi("indice")).json(), misure: await (await prendi("misure")).json() });
     for (const { stile } of VOCI) await chiedi({ tipo: "stile", voce: stile, dati: await (await prendi(stile)).json() });
   })().catch((e) => { smonta(); throw e; });
   return pronta;
@@ -160,7 +161,7 @@ async function lavora() {
     const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
     pronti.set(c.chiave, url);
     for (const [k, vecchio] of pronti) {
-      if (pronti.size <= 40) break;
+      if (pronti.size <= 20) break;
       if (vecchio === suonando) continue;
       URL.revokeObjectURL(vecchio);
       pronti.delete(k);

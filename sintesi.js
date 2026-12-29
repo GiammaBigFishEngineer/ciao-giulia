@@ -9,19 +9,16 @@ ort.env.wasm.wasmPaths = new URL("./ort/", import.meta.url).href;
 
 
 const RITMO = 1.0;
-let sessioni = null, indice = null, misure = null;
+const sessioni = {};
+let indice = null, misure = null;
 const stili = new Map();
 
 const tensore = (tipo, dati, forma) => new ort.Tensor(tipo, dati, forma);
 
-async function prepara({ modelli, indice: i, misure: m }) {
-  indice = i;
-  misure = m;
-  const nuove = {};
-  for (const [nome, dati] of Object.entries(modelli)) {
-    nuove[nome] = await ort.InferenceSession.create(new Uint8Array(dati), { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
-  }
-  sessioni = nuove;
+// Una rete alla volta, senza scorte di memoria: su iPad Safari chiude le pagine troppo pesanti.
+const OPZIONI = { executionProviders: ["wasm"], graphOptimizationLevel: "all", enableCpuMemArena: false, enableMemPattern: false };
+async function prepara({ nome, dati }) {
+  sessioni[nome] = await ort.InferenceSession.create(new Uint8Array(dati), OPZIONI);
 }
 
 function registraStile(nome, dati) {
@@ -92,6 +89,9 @@ self.onmessage = async ({ data: m }) => {
   try {
     if (m.tipo === "prepara") {
       await prepara(m);
+      postMessage({ id: m.id });
+    } else if (m.tipo === "tabelle") {
+      ({ indice, misure } = m);
       postMessage({ id: m.id });
     } else if (m.tipo === "stile") {
       registraStile(m.voce, m.dati);
